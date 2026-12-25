@@ -105,7 +105,6 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 .k{background:var(--crema);color:var(--inchiostro);font-size:.5rem;font-weight:700;line-height:1}
 .k.v{background:var(--arancio)}
 .k[disabled]{opacity:.38}
-.k.gone{opacity:.13}
 #acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.18rem}
 #acts .b{min-height:0;padding:.04rem .2rem}
 #players{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.15rem}
@@ -248,7 +247,8 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
     <li>Gira la ruota e chiama una consonante. A punti vinci il valore uscito per ogni volta che compare; con i premi vinci un biglietto di quel valore.</li>
     <li>Le vocali si comprano senza girare: costano 500 punti, oppure 2 € di biglietti (il costo si cambia quando inizia la partita).</li>
     <li>Se la lettera non c'è, il turno passa.</li>
-    <li>Passa: perdi il turno. Bancarotta: perdi il turno e tutto quello che hai vinto nella manche; i biglietti tornano nel pool.</li>
+    <li>Attenti alle lettere già dette: chi ne ripete una perde il turno.</li>
+    <li>Passa: perdi il turno. Bancarotta: perdi il turno e i punti della manche; con i premi perdi tutti i biglietti, anche quelli delle manche precedenti, che tornano nel pool.</li>
     <li>Jolly: resta tuo anche nelle manche dopo e ti salva da una Bancarotta.</li>
     <li>Pacco (solo a punti): contiene un valore a sorpresa, da 100 a 2500.</li>
     <li>Soluzione: scrivi solo le lettere mancanti. Chi indovina incassa la manche (almeno 1000 punti, o almeno un biglietto), gli altri perdono la loro.</li>
@@ -2868,10 +2868,10 @@ function render(){
   $("msg").textContent=G.msg;
   pub();
   ABC.forEach(function(l){
-    var b=$("k"+l),v=VOC.indexOf(l)>=0,gone=G.used.indexOf(l)>=0,on;
+    var b=$("k"+l),v=VOC.indexOf(l)>=0,on;
     if(ph==="solve") on=typed.length<hidden().length;
-    else on=!gone&&((ph==="cons"&&!v)||(ph==="turn"&&v&&vow&&canVow(P)));
-    b.disabled=!(on&&free);b.classList.toggle("gone",gone&&ph!=="solve");
+    else on=(ph==="cons"&&!v)||(ph==="turn"&&v&&vow&&canVow(P));
+    b.disabled=!(on&&free);
   });
   var vis={turn:["spin","solve","pass"],cons:["spin","solve","pass"],solve:["ok","del","undo"],won:G.vote?["vgo","vend"]:["next"],race:[],raced:["next"]}[ph];
   ["spin","solve","pass","ok","del","undo","next","vgo","vend"].forEach(function(b){$(b).classList.toggle("hide",vis.indexOf(b)<0);$(b).disabled=!free});
@@ -2914,8 +2914,9 @@ async function spin(){
   if(v==="B"){
     S.bust();var P=me();
     if(P.j){P.j--;say("Bancarotta! Il jolly salva "+P.n+": "+hint());return render()}
-    if(money()){giveBack(P.tk);P.tk=[]}
-    P.r=0;return lose("Bancarotta!");
+    var lost=P.r;
+    if(money()){lost+=P.tot;giveBack(P.tk.concat(P.won));P.tk=[];P.won=[];P.tot=0;savePool()}
+    P.r=0;return lose("Bancarotta!"+(money()&&lost?" "+P.n+" perde "+euro(lost)+".":""));
   }
   if(v==="P"){S.no();return lose("Passa!")}
   if(v==="J"){S.good();me().j++;say("Jolly per "+me().n+"! Ora "+hint());return render()}
@@ -2933,6 +2934,7 @@ async function letter(l){
   var v=VOC.indexOf(l)>=0;
   if($("k"+l).disabled) return;
   var id=runId;skipArmed=0;
+  if(G.used.indexOf(l)>=0){S.no();return lose("La "+l+" era già stata detta!")}
   if(v){
     if(!canVow(me())) return;
     if(money()) payVowel(me()); else me().r-=COSTO_VOCALE;
@@ -2974,6 +2976,9 @@ function win(t){
   say(t+" "+P.n+(!money()?" incassa "+pts(g)+" punti!":g?" vince "+euro(g)+" ("+txt+")":" vince la manche!"));S.win();snow(50);afterRound();render();
 }
 /* fine manche: i biglietti non vinti tornano nel pool, quelli vinti ne escono per sempre */
+function savePool(){ /* se la partita si interrompe, i biglietti non ancora vinti tornano nel pool */
+  store("premi",G.pool.map(function(x){return{c:x.c,q:x.q+G.players.reduce(function(n,p){return n+p.tk.filter(function(c){return c===x.c}).length},0)}}));
+}
 function closePool(){G.players.forEach(function(p){giveBack(p.tk);p.tk=[]});store("premi",G.pool)}
 function skip(){
   if(busy||G.phase!=="turn") return;
@@ -3262,7 +3267,7 @@ function pubNow(){
   else {
     o.ph=G.phase==="solve"?(G.final?"race":"turn"):G.phase;o.fin=G.final?G.final.n:0;o.vt=G.vote;o.k=key();o.busy=busy||G.phase==="solve";o.msg=G.msg;
     o.turn=G.turn;o.pl=G.players.map(function(p){return{n:p.n,p:p.p,t:p.tot,r:p.r,j:p.j,b:canVow(p),w:G.phase==="end"&&money()?bundle(p.won):""}});
-    o.eur=money();o.vc=G.vc;o.nb=nTick(G.pool||load("premi",fresh()));o.cat=G.ph.c;o.round=G.round;o.rounds=G.rounds;o.used=G.used.join("");o.cons=left(false);o.vow=left(true);
+    o.eur=money();o.vc=G.vc;o.nb=nTick(G.pool||load("premi",fresh()));o.cat=G.ph.c;o.round=G.round;o.rounds=G.rounds;o.cons=left(false);o.vow=left(true);
     /* la frase non esce mai dalla TV: solo le caselle già scoperte */
     o.cells=cells.map(function(c){return [c.i,seen(c)||G.done?c.ch:""]});
   }
@@ -3391,8 +3396,8 @@ function pRender(){
   vis("pcons",sol||(mine&&s.ph==="cons"));vis("pvow",sol||(mine&&s.ph==="turn"&&s.vow));
   $("pconsl").textContent=sol?"":"Scegli una consonante";$("pvowl").textContent=sol?"":s.eur?(I.b?"Oppure compra una vocale ("+euro(s.vc)+")":"Le vocali costano "+euro(s.vc)):I.b?"Oppure compra una vocale (500 punti)":"Le vocali costano 500 punti";
   [].forEach.call(document.querySelectorAll("#phone .k"),function(b){
-    var l=b.textContent,v=VOC.indexOf(l)>=0,used=(s.used||"").indexOf(l)>=0;
-    b.disabled=!can||(sol?P.typed.length>=hid.length:used||(v&&!I.b));b.classList.toggle("gone",used&&!sol);
+    var l=b.textContent,v=VOC.indexOf(l)>=0;
+    b.disabled=!can||(sol?P.typed.length>=hid.length:v&&!I.b);
   });
   vis("psol",mine&&s.ph==="turn"&&!sol);vis("ppass",mine&&s.ph==="turn"&&!sol);$("psol").disabled=$("ppass").disabled=!can;
   vis("pdel",sol);$("pdel").disabled=!P.typed.length;vis("pback",sol);
