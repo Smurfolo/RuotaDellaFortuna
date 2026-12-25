@@ -27,6 +27,15 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 #wheel{width:100%;height:100%;display:block;will-change:transform}
 #pin{position:absolute;left:-.42rem;top:50%;width:.8rem;height:.8rem;margin-top:-.4rem;background:var(--crema);-webkit-clip-path:polygon(0 0,100% 50%,0 100%);clip-path:polygon(0 0,100% 50%,0 100%);transform-origin:0 50%}
 
+#cash{position:absolute;left:.75rem;top:2.6rem;width:5rem;z-index:2}
+.port #cash{top:1rem}
+.insetup #cash,.inend #cash{display:none}
+.cash{background:var(--crema);color:var(--inchiostro);border-radius:.18rem;padding:.25rem .3rem;box-shadow:0 .08rem .3rem rgba(8,16,44,.6)}
+.cash h2{font-size:.36rem;line-height:1.1;margin-bottom:.12rem}
+.cash dt{font-size:.34rem;margin-top:.1rem}.cash dd{font-size:.56rem;font-weight:700;line-height:1.1}
+.cash .in dd{color:#a5162a}.cash .out dd{color:#2d6b16}
+#pcash{margin-bottom:.25rem}
+
 /* pulsanti */
 .b{background:var(--crema);color:var(--inchiostro);padding:.14rem .4rem;font-size:.42rem;font-weight:700;min-height:.8rem;box-shadow:0 .07rem 0 rgba(8,16,44,.55)}
 .b.main{background:var(--rosso);color:#fff}
@@ -166,7 +175,7 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 </head>
 <body>
 <div id="stage" class="insetup">
-  <div id="wheelbox"><canvas id="wheel" role="img" aria-label="Ruota"></canvas><div id="pin"></div></div>
+  <div id="wheelbox"><canvas id="wheel" role="img" aria-label="Ruota"></canvas><div id="pin"></div><div id="cash" class="cash hide"></div></div>
 
   <main id="setup" class="screen">
     <h1>La Ruota di Natale</h1>
@@ -224,6 +233,7 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
     <div id="phead"><b id="pme"></b><span id="pscore"></span></div>
     <div id="pboard"></div><div id="pcat"></div>
     <div id="pmsg" aria-live="polite"></div>
+    <div id="pcash" class="cash hide"></div>
     <div id="pvote"><button class="b main" id="pvc">Si continua</button><button class="b" id="pvf">Chiudiamo con la sfida finale</button></div>
     <div id="prace"><input id="pguess" aria-label="La frase completa" placeholder="Scrivi tutta la frase" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" maxlength="80"><button class="b main" id="pgs">Invia</button></div>
     <button class="b main" id="pspin">Gira la ruota</button>
@@ -245,7 +255,7 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
   <h2>Regole</h2>
   <ul>
     <li>Gira la ruota e chiama una consonante. A punti vinci il valore uscito per ogni volta che compare; con i premi vinci un biglietto di quel valore.</li>
-    <li>Le vocali si comprano senza girare: costano 500 punti, oppure 2 € di biglietti (il costo si cambia quando inizia la partita).</li>
+    <li>Le vocali si comprano senza girare: costano 500 punti, oppure 2 € di biglietti (il costo si cambia quando inizia la partita). Se il biglietto è più grande si fa il cambio con la cassa: lo schermo dice cosa dare e cosa ricevere.</li>
     <li>Se la lettera non c'è, il turno passa.</li>
     <li>Attenti alle lettere già dette: chi ne ripete una perde il turno.</li>
     <li>Passa: perdi il turno. Bancarotta: perdi il turno e i punti della manche; con i premi perdi tutti i biglietti, anche quelli delle manche precedenti, che tornano nel pool.</li>
@@ -2702,6 +2712,14 @@ function bundle(list){
   var m={};list.forEach(function(c){m[c]=(m[c]||0)+1});
   return Object.keys(m).map(Number).sort(function(a,b){return b-a}).map(function(c){return m[c]+" da "+euro(c)}).join(", ");
 }
+function cashCard(e,c){
+  e.classList.toggle("hide",!c);e.textContent="";if(!c) return;
+  function add(p,t,x,k){var q=document.createElement(t);q.textContent=x;if(k) q.className=k;p.appendChild(q);return q}
+  add(e,"h2",c.n+" "+c.t);
+  var a=add(e,"dl","","in");add(a,"dt","Dà alla cassa");add(a,"dd",c.i||"niente");
+  if(c.o){a=add(e,"dl","","out");add(a,"dt","Riceve di resto");add(a,"dd",c.o)}
+  if(c.x) add(e,"p","Mancano i tagli per "+euro(c.x)+" di resto.");
+}
 function canVow(p){return money()?sum(p.tk)>=G.vc:p.r>=COSTO_VOCALE}
 function vowCost(){return load("vocale2",Math.round(VOCALE_PREMI*100))}
 /* paga con la combinazione che si avvicina di più al costo; il resto arriva dal pool, se ci sono i tagli */
@@ -2710,7 +2728,14 @@ function payVowel(p){
   p.tk.forEach(function(c){Object.keys(best).map(Number).forEach(function(t){if(t<G.vc&&!best[t+c]) best[t+c]=best[t].concat(c)})});
   var t=Math.min.apply(null,Object.keys(best).map(Number).filter(function(x){return x>=G.vc})),rest=t-G.vc;
   best[t].forEach(function(c){p.tk.splice(p.tk.indexOf(c),1)});giveBack(best[t]);
-  G.pool.slice().sort(function(a,b){return b.c-a.c}).forEach(function(x){while(x.q>0&&x.c<=rest){rest-=x.c;x.q--;p.tk.push(x.c)}});
+  /* resto più vicino possibile, con meno biglietti possibile e solo con quelli davvero in cassa */
+  var ch={0:[]};
+  G.pool.forEach(function(x){for(var q=0;q<Math.min(x.q,Math.floor(rest/x.c));q++){
+    var add={};Object.keys(ch).map(Number).forEach(function(u){var n=u+x.c;if(n<=rest&&(!ch[n]||ch[n].length>ch[u].length+1)) add[n]=ch[u].concat(x.c)});
+    for(var k in add) ch[k]=add[k]}});
+  var got=ch[Math.max.apply(null,Object.keys(ch).map(Number))];
+  got.forEach(function(c){take(c);p.tk.push(c)});
+  G.cash={n:p.n,t:"compra una vocale",i:bundle(best[t]),o:bundle(got),x:rest-sum(got)};
   p.r=sum(p.tk);
 }
 
@@ -2824,7 +2849,7 @@ function newGame(list,mode){
 }
 function nextRound(){
   if(G.round+1>=G.rounds) return finish();
-  G.round++;G.turn=G.round%G.players.length;G.used=[];G.phase="turn";G.done=false;G.vote=null;
+  G.round++;G.turn=G.round%G.players.length;G.used=[];G.phase="turn";G.done=false;G.vote=null;G.cash=null;
   G.players.forEach(function(p){p.r=0;p.tk=[]});
   G.ph=pickPhrase();cells=layout(G.ph.t);typed=[];
   G.val=0;say("Tocca a "+me().n+": gira la ruota!");show("game");render();
@@ -2861,7 +2886,7 @@ function renderBoard(lit){
 }
 function render(){
   if(!G) return;
-  setWheel();renderBoard();
+  setWheel();renderBoard();cashCard($("cash"),G.cash);
   var ph=G.phase,P=me(),cons=left(false),vow=left(true),free=!busy;
   $("rinfo").textContent=(G.final?"Sfida finale "+G.final.n+" di "+SFIDE:"Manche "+(G.round+1)+(endless()?"":" di "+G.rounds))+(money()?" · "+nTick(G.pool)+" biglietti":"");
   $("cat").textContent=G.vote?voteText():G.ph.c;
@@ -2907,7 +2932,7 @@ function lose(why){
 }
 async function spin(){
   if(busy||!G||G.phase!=="turn"||!left(false)) return;
-  var id=runId;skipArmed=0;busy=true;G.spins++;say("La ruota gira per "+me().n+"…");render();
+  var id=runId;skipArmed=0;busy=true;G.cash=null;G.spins++;say("La ruota gira per "+me().n+"…");render();
   var v=await spinWheel();
   if(id!==runId) return;
   busy=false;
@@ -2915,7 +2940,7 @@ async function spin(){
     S.bust();var P=me();
     if(P.j){P.j--;say("Bancarotta! Il jolly salva "+P.n+": "+hint());return render()}
     var lost=P.r;
-    if(money()){lost+=P.tot;giveBack(P.tk.concat(P.won));P.tk=[];P.won=[];P.tot=0;savePool()}
+    if(money()){lost+=P.tot;if(lost) G.cash={n:P.n,t:"va in bancarotta",i:bundle(P.tk.concat(P.won)),o:"",x:0};giveBack(P.tk.concat(P.won));P.tk=[];P.won=[];P.tot=0;savePool()}
     P.r=0;return lose("Bancarotta!"+(money()&&lost?" "+P.n+" perde "+euro(lost)+".":""));
   }
   if(v==="P"){S.no();return lose("Passa!")}
@@ -3007,7 +3032,7 @@ function tally(){
   var id=runId;busy=true;say(end?"Avete deciso: si chiude con la sfida finale!":"Avete deciso: si continua!");render();
   setTimeout(function(){if(id!==runId) return;busy=false;if(end) startFinal(); else nextRound()},2000);
 }
-function startFinal(){G.vote=null;G.final={n:0};raceNext()}
+function startFinal(){G.vote=null;G.cash=null;G.final={n:0};raceNext()}
 function raceNext(){
   var c=money()?drawTicket(G.pool):PUNTI_SFIDA;
   if(G.final.n>=SFIDE||!c) return finish();
@@ -3267,7 +3292,7 @@ function pubNow(){
   else {
     o.ph=G.phase==="solve"?(G.final?"race":"turn"):G.phase;o.fin=G.final?G.final.n:0;o.vt=G.vote;o.k=key();o.busy=busy||G.phase==="solve";o.msg=G.msg;
     o.turn=G.turn;o.pl=G.players.map(function(p){return{n:p.n,p:p.p,t:p.tot,r:p.r,j:p.j,b:canVow(p),w:G.phase==="end"&&money()?bundle(p.won):""}});
-    o.eur=money();o.vc=G.vc;o.nb=nTick(G.pool||load("premi",fresh()));o.cat=G.ph.c;o.round=G.round;o.rounds=G.rounds;o.cons=left(false);o.vow=left(true);
+    o.eur=money();o.vc=G.vc;o.cash=G.cash||null;o.nb=nTick(G.pool||load("premi",fresh()));o.cat=G.ph.c;o.round=G.round;o.rounds=G.rounds;o.cons=left(false);o.vow=left(true);
     /* la frase non esce mai dalla TV: solo le caselle già scoperte */
     o.cells=cells.map(function(c){return [c.i,seen(c)||G.done?c.ch:""]});
   }
@@ -3384,6 +3409,7 @@ function pRender(){
   $("pmsg").textContent=lost?"Collegamento perso, riprovo…":s.ph==="lobby"?(boss?"Sei dentro! Quando ci siete tutti, scegli per cosa si gioca.":"Sei dentro! Tra poco si comincia."):
     s.ph==="end"?(win.length>1?"Pareggio: "+win.map(function(x){return x.n}).join(" e "):win[0].p===P.id?"Hai vinto!":"Vince "+win[0].n+"!"):
     s.ph==="race"&&!s.busy&&Date.now()-P.bad<2500?"Non è giusta, riprova!":sol?"Scrivi solo le lettere mancanti":mine&&!s.busy&&s.ph==="turn"&&!s.msg.match(/\+|salva|Jolly/)?"Tocca a te!":s.msg;
+  cashCard($("pcash"),play?s.cash:null);
   $("pmsg").className=mine&&!lost?"me":"";
   var vis=function(id,v){$(id).classList.toggle("hide",!v)},go=(s.ph==="lobby"||s.ph==="end")?boss:s.ph==="won"&&mine&&!s.vt;
   vis("pvote",!!s.vt);$("pvc").disabled=$("pvf").disabled=!!P.pend||!!s.busy;
