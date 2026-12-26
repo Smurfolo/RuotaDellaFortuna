@@ -36,6 +36,12 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 .cash .in dd{color:#a5162a}.cash .out dd{color:#2d6b16}
 #pcash{margin-bottom:.25rem}
 
+#timer{position:absolute;left:50%;top:50%;width:2.1rem;height:2.1rem;margin:-1.05rem 0 0 -1.05rem;border-radius:50%;background:var(--rosso);color:#fff;font-family:"Bowlby One","Arial Black",sans-serif;font-size:1.05rem;line-height:2.1rem;text-align:center}
+#timer.late{background:var(--arancio);color:var(--inchiostro);animation:ring .5s ease-in-out infinite alternate}
+@keyframes ring{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+.port #timer{width:1.3rem;height:1.3rem;margin:-.65rem 0 0 -.65rem;font-size:.65rem;line-height:1.3rem}
+#msg.sm{font-size:.35rem}
+
 /* pulsanti */
 .b{background:var(--crema);color:var(--inchiostro);padding:.14rem .4rem;font-size:.42rem;font-weight:700;min-height:.8rem;box-shadow:0 .07rem 0 rgba(8,16,44,.55)}
 .b.main{background:var(--rosso);color:#fff}
@@ -151,7 +157,7 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 #ownInfo{min-height:.5rem;font-weight:700}
 .flake{position:fixed;top:-5vh;width:.2rem;height:.3rem;z-index:4;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(112vh) rotate(900deg)}}
-@media (prefers-reduced-motion:reduce){.flake{display:none}.t.pop{animation:none}}
+@media (prefers-reduced-motion:reduce){#timer.late{animation:none}.flake{display:none}.t.pop{animation:none}}
 
 /* telefono in verticale */
 .port body{overflow:auto;font-size:.42rem}
@@ -175,7 +181,7 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 </head>
 <body>
 <div id="stage" class="insetup">
-  <div id="wheelbox"><canvas id="wheel" role="img" aria-label="Ruota"></canvas><div id="pin"></div><div id="cash" class="cash hide"></div></div>
+  <div id="wheelbox"><canvas id="wheel" role="img" aria-label="Ruota"></canvas><div id="pin"></div><div id="timer" class="hide"></div><div id="cash" class="cash hide"></div></div>
 
   <main id="setup" class="screen">
     <h1>La Ruota di Natale</h1>
@@ -254,11 +260,13 @@ h1,h2,.num,.tag{font-family:"Bowlby One","Arial Black",sans-serif;font-weight:40
 <div id="rules" class="modal hide"><div class="panel" role="dialog" aria-label="Regole">
   <h2>Regole</h2>
   <ul>
-    <li>Gira la ruota e chiama una consonante. A punti vinci il valore uscito per ogni volta che compare; con i premi vinci un biglietto di quel valore.</li>
+    <li>Gira la ruota e chiama una consonante. A punti vinci il valore uscito per ogni volta che compare; con i premi vinci un biglietto di quel valore, e se vale meno di 2 € ne vinci uno per ogni volta che la lettera compare.</li>
     <li>Le vocali si comprano senza girare: costano 500 punti, oppure 2 € di biglietti (il costo si cambia quando inizia la partita). Se il biglietto è più grande si fa il cambio con la cassa: lo schermo dice cosa dare e cosa ricevere.</li>
     <li>Se la lettera non c'è, il turno passa.</li>
     <li>Attenti alle lettere già dette: chi ne ripete una perde il turno.</li>
-    <li>Passa: perdi il turno. Bancarotta: perdi il turno e i punti della manche; con i premi perdi tutti i biglietti, anche quelli delle manche precedenti, che tornano nel pool.</li>
+    <li>Passa: perdi il turno. Bancarotta: perdi il turno e quello che hai vinto nella manche in corso. Le manche già vinte sono al sicuro.</li>
+    <li>Express (con i premi, solo nella quinta manche): chiami lettere una dopo l'altra senza girare e ogni volta vinci il biglietto più basso in cassa. Al primo errore, anche nella soluzione, vai in bancarotta.</li>
+    <li>Dopo il giro ci sono 30 secondi per scegliere la lettera. Allo scadere suonano le campanelle, ma si può ancora rispondere.</li>
     <li>Jolly: resta tuo anche nelle manche dopo e ti salva da una Bancarotta.</li>
     <li>Pacco (solo a punti): contiene un valore a sorpresa, da 100 a 2500.</li>
     <li>Soluzione: scrivi solo le lettere mancanti. Chi indovina incassa la manche (almeno 1000 punti, o almeno un biglietto), gli altri perdono la loro.</li>
@@ -2622,8 +2630,14 @@ var COSTO_VOCALE = 500, MINIMO_MANCHE = 1000;
 var PREMI = [[10,1],[5,13],[3,15],[2,16],[1,20],[0.5,10]];
 /* costo iniziale di una vocale quando si gioca con i premi, in euro */
 var VOCALE_PREMI = 2;
+/* sotto questo valore (euro) si vince un biglietto per ogni lettera trovata; da qui in su sempre uno solo */
+var SOGLIA_MULTIPLI = 2;
+/* con i premi: in quale manche compare lo spicchio Express (più di una: [5,10]) */
+var MANCHE_EXPRESS = [5];
 /* quanto sono rari i valori alti: 1 = poco, 2 = molto, 3 = moltissimo */
 var RARITA = 1.5;
+/* secondi per scegliere la lettera: alla fine suonano le campanelle, ma il gioco non si blocca */
+var TEMPO_LETTERA = 30;
 /* partita "10+": quante sfide finali, quanti punti vale ognuna (a punti), ogni quanto appare una lettera (ms) */
 var SFIDE = 5, PUNTI_SFIDA = 1000, RITMO = 2300;
 /* indirizzo pubblico del gioco: serve solo se apri il file dal PC invece che dal sito.
@@ -2638,7 +2652,7 @@ var SPICCHI = [500,300,"P",400,800,200,600,"B",300,1000,400,"J",500,700,200,"P",
 var $ = function(id){return document.getElementById(id)};
 var COL = ["#f59a23","#9cc765","#f4aaa5","#8db8f2","#f7d65a","#cfa6e8","#7fd6c8","#d9d4cc"], MAXP=8;
 var ABC = "BCDFGHJKLMNPQRSTVWXYZAEIOU".split(""), VOC = "AEIOU";
-var NOMI = {P:"PASSA",B:"BANCAROTTA",J:"JOLLY",R:"PACCO"};
+var NOMI = {P:"PASSA",B:"BANCAROTTA",J:"JOLLY",R:"PACCO",E:"EXPRESS"};
 var calm = window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches;
 
 function load(k,d){try{var v=JSON.parse(localStorage.getItem("ruota-"+k));return v===null?d:v}catch(e){return d}}
@@ -2685,6 +2699,8 @@ function tone(f,d,type,vol,when){
 var S={
   tick:function(){tone(1100,.03,"square",.05)},
   ding:function(){tone(1319,.7,"sine",.25);tone(2637,.4,"sine",.08)},
+  bells:function(){for(var i=0;i<8;i++){tone(2093+(i%2)*420,.28,"triangle",.16,i*.16);tone(4186+(i%3)*300,.16,"sine",.06,i*.16+.04)}},
+  express:function(){[622,740,932].forEach(function(f){tone(f,.3,"triangle",.13);tone(f,.75,"triangle",.13,.38)})},
   no:function(){tone(150,.5,"sawtooth",.16)},
   bust:function(){[392,330,262,165].forEach(function(f,i){tone(f,.35,"sawtooth",.13,i*.18)})},
   good:function(){[784,1047,1319].forEach(function(f,i){tone(f,.3,"triangle",.2,i*.09)})},
@@ -2720,6 +2736,7 @@ function cashCard(e,c){
   if(c.o){a=add(e,"dl","","out");add(a,"dt","Riceve di resto");add(a,"dd",c.o)}
   if(c.x) add(e,"p","Mancano i tagli per "+euro(c.x)+" di resto.");
 }
+function multi(c){return c<SOGLIA_MULTIPLI*100}
 function canVow(p){return money()?sum(p.tk)>=G.vc:p.r>=COSTO_VOCALE}
 function vowCost(){return load("vocale2",Math.round(VOCALE_PREMI*100))}
 /* paga con la combinazione che si avvicina di più al costo; il resto arriva dal pool, se ci sono i tagli */
@@ -2742,9 +2759,10 @@ function payVowel(p){
 /* ---------- ruota ---------- */
 var W=SPICCHI.slice(), Wkey="";
 function setWheel(){
-  var on=money()?G.pool.filter(function(x){return x.q>0}).map(function(x){return x.c}).sort(function(a,b){return a-b}):null,k=on?on.join():"punti";
+  var on=money()?G.pool.filter(function(x){return x.q>0}).map(function(x){return x.c}).sort(function(a,b){return a-b}):null,ex=!!on&&!G.final&&MANCHE_EXPRESS.indexOf(G.round+1)>=0,k=on?on.join()+(ex?"E":""):"punti";
   if(k===Wkey) return;Wkey=k;W=SPICCHI.slice();
   if(on){
+    if(ex) W[W.indexOf("R")]="E";
     var slots=[];W.forEach(function(v,i){if(typeof v==="number"||v==="R") slots.push(i)});
     if(!on.length) slots.forEach(function(i){W[i]=0});
     else {
@@ -2767,7 +2785,7 @@ function drawWheel(){
   c.beginPath();c.arc(0,0,R*.995,0,7);c.fillStyle="#0e2050";c.fill();
   W.forEach(function(v,i){
     var bg=cyc[i%4],fg=i%4===0?"#fff":"#14204a";
-    if(v==="B"){bg="#0b0f1f";fg="#fff"} if(v==="P"){bg="#fff";fg="#cf2230"} if(v==="J"){bg="#f4aaa5";fg="#14204a"} if(v==="R"||v===0){bg="#2a4a9a";fg="#fff"} if(v===top&&v>0){bg="#ffd94a";fg="#cf2230"}
+    if(v==="B"){bg="#0b0f1f";fg="#fff"} if(v==="P"){bg="#fff";fg="#cf2230"} if(v==="J"){bg="#f4aaa5";fg="#14204a"} if(v==="R"||v===0){bg="#2a4a9a";fg="#fff"} if(v==="E"){bg="#6b2c91";fg="#fff"} if(v===top&&v>0){bg="#ffd94a";fg="#cf2230"}
     c.save();c.rotate(i*a);
     c.beginPath();c.moveTo(0,0);c.arc(0,0,R*.955,-a/2,a/2);c.closePath();c.fillStyle=bg;c.fill();
     c.strokeStyle="#0e2050";c.lineWidth=R*.006;c.stroke();
@@ -2849,12 +2867,12 @@ function newGame(list,mode){
 }
 function nextRound(){
   if(G.round+1>=G.rounds) return finish();
-  G.round++;G.turn=G.round%G.players.length;G.used=[];G.phase="turn";G.done=false;G.vote=null;G.cash=null;
+  G.round++;G.turn=G.round%G.players.length;G.used=[];G.phase="turn";G.done=false;G.vote=null;G.cash=null;G.exp=false;
   G.players.forEach(function(p){p.r=0;p.tk=[]});
   G.ph=pickPhrase();cells=layout(G.ph.t);typed=[];
   G.val=0;say("Tocca a "+me().n+": gira la ruota!");show("game");render();
 }
-function say(t){G.msg=t;$("msg").textContent=t;pub()}
+function say(t){G.msg=t;$("msg").textContent=t;$("msg").className=t.length>68?"sm":"";pub()}
 function show(id){
   ["setup","game","end"].forEach(function(s){$(s).classList.toggle("hide",s!==id)});
   $("stage").className="in"+id;
@@ -2890,15 +2908,15 @@ function render(){
   var ph=G.phase,P=me(),cons=left(false),vow=left(true),free=!busy;
   $("rinfo").textContent=(G.final?"Sfida finale "+G.final.n+" di "+SFIDE:"Manche "+(G.round+1)+(endless()?"":" di "+G.rounds))+(money()?" · "+nTick(G.pool)+" biglietti":"");
   $("cat").textContent=G.vote?voteText():G.ph.c;
-  $("msg").textContent=G.msg;
+  $("msg").textContent=G.msg;$("msg").className=G.msg.length>68?"sm":"";
   pub();
   ABC.forEach(function(l){
     var b=$("k"+l),v=VOC.indexOf(l)>=0,on;
     if(ph==="solve") on=typed.length<hidden().length;
-    else on=(ph==="cons"&&!v)||(ph==="turn"&&v&&vow&&canVow(P));
+    else on=v?(ph==="turn"||ph==="express")&&vow&&canVow(P):ph==="cons"||ph==="express";
     b.disabled=!(on&&free);
   });
-  var vis={turn:["spin","solve","pass"],cons:["spin","solve","pass"],solve:["ok","del","undo"],won:G.vote?["vgo","vend"]:["next"],race:[],raced:["next"]}[ph];
+  var vis={turn:["spin","solve","pass"],cons:["spin","solve","pass"],solve:["ok","del","undo"],express:["solve"],won:G.vote?["vgo","vend"]:["next"],race:[],raced:["next"]}[ph];
   ["spin","solve","pass","ok","del","undo","next","vgo","vend"].forEach(function(b){$(b).classList.toggle("hide",vis.indexOf(b)<0);$(b).disabled=!free});
   if(ph==="cons") $("spin").disabled=$("solve").disabled=$("pass").disabled=true;
   if(!cons) $("spin").disabled=true;
@@ -2922,12 +2940,23 @@ function render(){
 }
 
 /* ---------- mosse ---------- */
+function lowest(){var a=G.pool.filter(function(x){return x.q>0}).map(function(x){return x.c});return a.length?Math.min.apply(null,a):0}
 function hint(){
+  if(G.exp) return left(false)?"Express! Prossima lettera: "+(lowest()?euro(lowest()):"senza premio")+". Chi sbaglia va in bancarotta.":"Express! Consonanti finite: vocale o soluzione.";
   if(!left(false)) return "consonanti finite, compra una vocale o dai la soluzione.";
   if(!left(true)) return "vocali finite, gira o dai la soluzione.";
   return canVow(me())?"gira, compra una vocale o dai la soluzione.":"gira la ruota!";
 }
+function bust(why){
+  S.bust();var P=me(),lost=P.r;G.exp=false;
+  if(P.j){P.j--;G.phase="turn";say(why+" Il jolly salva "+P.n+": "+hint());return render()}
+  if(money()){if(lost) G.cash={n:P.n,t:"va in bancarotta",i:bundle(P.tk),o:"",x:0};giveBack(P.tk);P.tk=[];savePool()}
+  P.r=0;lose(why+(money()&&lost?" "+P.n+" perde "+euro(lost)+".":""));
+}
+/* un errore durante l'Express vale come una bancarotta */
+function miss(why){if(G.exp) return bust(why+" Bancarotta!");S.no();lose(why)}
 function lose(why){
+  G.exp=false;
   G.turn=(G.turn+1)%G.players.length;G.phase="turn";say(why+" Tocca a "+me().n+": "+hint());render();
 }
 async function spin(){
@@ -2936,17 +2965,12 @@ async function spin(){
   var v=await spinWheel();
   if(id!==runId) return;
   busy=false;
-  if(v==="B"){
-    S.bust();var P=me();
-    if(P.j){P.j--;say("Bancarotta! Il jolly salva "+P.n+": "+hint());return render()}
-    var lost=P.r;
-    if(money()){lost+=P.tot;if(lost) G.cash={n:P.n,t:"va in bancarotta",i:bundle(P.tk.concat(P.won)),o:"",x:0};giveBack(P.tk.concat(P.won));P.tk=[];P.won=[];P.tot=0;savePool()}
-    P.r=0;return lose("Bancarotta!"+(money()&&lost?" "+P.n+" perde "+euro(lost)+".":""));
-  }
+  if(v==="B") return bust("Bancarotta!");
+  if(v==="E"){S.express();G.exp=true;G.phase="express";say(hint());return render()}
   if(v==="P"){S.no();return lose("Passa!")}
   if(v==="J"){S.good();me().j++;say("Jolly per "+me().n+"! Ora "+hint());return render()}
   S.good();
-  if(money()) say(v?"Biglietto da "+euro(v)+"! Indovina una consonante per vincerlo.":"Biglietti finiti: scegli comunque una consonante.");
+  if(money()) say(v?multi(v)?euro(v)+" per ogni lettera trovata! Scegli una consonante.":"Biglietto da "+euro(v)+"! Indovina una consonante per vincerlo.":"Biglietti finiti: scegli comunque una consonante.");
   else if(v==="R"){v=100*(1+Math.floor(Math.random()*25));say("Nel pacco ci sono "+pts(v)+" punti! Scegli una consonante.")}
   else say(pts(v)+" punti! Scegli una consonante.");
   G.val=v;G.phase="cons";render();
@@ -2959,28 +2983,34 @@ async function letter(l){
   var v=VOC.indexOf(l)>=0;
   if($("k"+l).disabled) return;
   var id=runId;skipArmed=0;
-  if(G.used.indexOf(l)>=0){S.no();return lose("La "+l+" era già stata detta!")}
+  G.cash=null;
+  if(G.used.indexOf(l)>=0) return miss("La "+l+" era già stata detta!");
   if(v){
     if(!canVow(me())) return;
     if(money()) payVowel(me()); else me().r-=COSTO_VOCALE;
   }
-  var hits=cells.filter(function(c){return c.k===l}),val=G.val;
+  var hits=cells.filter(function(c){return c.k===l}),val=G.exp?lowest():G.val;
   busy=true;
-  if(!hits.length){G.used.push(l);S.no();busy=false;return lose("La "+l+" non c'è.")}
+  if(!hits.length){G.used.push(l);busy=false;return miss("La "+l+" non c'è.")}
   say(hits.length===1?"C'è una "+l+"!":"Ci sono "+hits.length+" "+l+"!");
   render();
   var lit=[],T=$("board").children;
   for(var i=0;i<hits.length;i++){lit.push(hits[i]);renderBoard(lit);S.ding();await wait(420);if(id!==runId) return}
   G.used.push(l);
-  var gain=v?0:money()?val:val*hits.length;
-  me().r+=gain;if(money()&&gain){take(gain);me().tk.push(gain)}
-  busy=false;G.phase="turn";
+  var gain=v?0:val*hits.length,n=0,few=false;
+  if(money()&&gain){
+    var want=multi(val)?hits.length:1,have=G.pool.filter(function(x){return x.c===val})[0].q;
+    n=Math.min(want,have);few=n<want;gain=val*n;
+    for(var z=0;z<n;z++){take(val);me().tk.push(val)}
+  }
+  me().r+=gain;
+  busy=false;G.phase=G.exp?"express":"turn";
   if(!hidden().length) return win("Frase completata!");
-  say((!gain?"":"+"+(money()?euro(gain):pts(gain)+" punti")+". ")+me().n+", "+hint());
+  say((!gain?"":"+"+(money()?euro(gain)+(n>1?" ("+n+" da "+euro(val)+")":"")+(few?", in cassa non ce ne sono altri":""):pts(gain)+" punti")+". ")+(G.exp?"":me().n+", ")+hint());
   render();hits.forEach(function(c){T[c.i].classList.add("pop")});
 }
-function startSolve(){if(busy||G.phase!=="turn")return;skipArmed=0;typed=[];G.back=G.msg;G.phase="solve";say(me().n+", scrivi solo le lettere mancanti.");render()}
-function undoSolve(){if(G.phase!=="solve")return;typed=[];if(G.final){G.phase="race";G.turn=-1} else G.phase="turn";say(G.back);render()}
+function startSolve(){if(busy||(G.phase!=="turn"&&G.phase!=="express"))return;skipArmed=0;typed=[];G.back=G.msg;G.phase="solve";say(me().n+", scrivi solo le lettere mancanti.");render()}
+function undoSolve(){if(G.phase!=="solve")return;typed=[];if(G.final){G.phase="race";G.turn=-1} else G.phase=G.exp?"express":"turn";say(G.back);render()}
 function del(){if(G.phase==="solve"&&typed.length){typed.pop();render()}}
 function confirmSolve(){
   var h=hidden(); if(G.phase!=="solve"||typed.length<h.length) return;
@@ -2989,7 +3019,7 @@ function confirmSolve(){
     if(good) return raceEnd(G.turn);
     S.no();say(me().n+" ha sbagliato: si continua!");G.phase="race";G.turn=-1;return render();
   }
-  if(good) win("Esatto!"); else {S.no();lose("Non è la frase giusta.")}
+  if(good) win("Esatto!"); else miss("Non è la frase giusta.");
 }
 function win(t){
   var P=me(),g;
@@ -2997,7 +3027,7 @@ function win(t){
     if(!P.tk.length){g=drawTicket(G.pool);if(g){take(g);P.tk=[g]}}
     g=sum(P.tk);var txt=bundle(P.tk);P.won=P.won.concat(P.tk);P.tk=[];closePool();
   } else g=Math.max(P.r,MINIMO_MANCHE);
-  P.tot+=g;G.players.forEach(function(p){p.r=0});G.phase="won";G.done=true;
+  P.tot+=g;G.exp=false;G.players.forEach(function(p){p.r=0});G.phase="won";G.done=true;
   say(t+" "+P.n+(!money()?" incassa "+pts(g)+" punti!":g?" vince "+euro(g)+" ("+txt+")":" vince la manche!"));S.win();snow(50);afterRound();render();
 }
 /* fine manche: i biglietti non vinti tornano nel pool, quelli vinti ne escono per sempre */
@@ -3080,6 +3110,20 @@ function snow(n){
     f.addEventListener("animationend",function(){f.remove()});document.body.appendChild(f);
   })();
 }
+
+/* ---------- tempo per la lettera ---------- */
+var tKey="",tEnd=0,rings=0;
+function tickTimer(){
+  var on=!!G&&!busy&&(G.phase==="cons"||G.phase==="express")&&!$("game").classList.contains("hide"),e=$("timer");
+  e.classList.toggle("hide",!on);muteLabel();
+  if(!on){tKey="";return}
+  var k=key(),now=Date.now();
+  if(k!==tKey){tKey=k;tEnd=now+TEMPO_LETTERA*1000;rings=0}
+  var l=Math.max(0,Math.ceil((tEnd-now)/1000));e.textContent=l;e.classList.toggle("late",!l);
+  if(now>=tEnd+rings*8000&&rings<6){rings++;S.bells()}
+}
+function asleep(){return !muted&&!!AC&&AC.state==="suspended"}
+function wakeAudio(){if(asleep()) AC.resume()}
 
 /* ---------- schermata iniziale ---------- */
 function renderSetup(){
@@ -3177,8 +3221,8 @@ $("resume").onclick=function(){
 };
 $("menu").onclick=function(){runId++;busy=false;if(G.phase==="solve")undoSolve();show("setup")};
 $("spin").onclick=spin;$("solve").onclick=startSolve;$("pass").onclick=pass;$("ok").onclick=confirmSolve;$("del").onclick=del;$("undo").onclick=undoSolve;$("next").onclick=goNext;$("vgo").onclick=function(){if(!busy&&G.vote) nextRound()};$("vend").onclick=function(){if(!busy&&G.vote) startFinal()};$("skip").onclick=skip;
-function muteLabel(){$("mute").textContent=muted?"Audio no":"Audio sì"}
-$("mute").onclick=function(){muted=!muted;store("mute",muted);muteLabel()};
+function muteLabel(){var t=muted?"Audio no":asleep()?"Attiva audio":"Audio sì";if($("mute").textContent!==t) $("mute").textContent=t}
+$("mute").onclick=function(){if(asleep()) return AC.resume();muted=!muted;store("mute",muted);muteLabel()};
 $("full").onclick=function(){
   var d=document,e=d.documentElement;
   if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d);
@@ -3195,7 +3239,7 @@ function focusDefault(){
   if(a&&a!==document.body&&(a.disabled||a.offsetParent===null||!scope().contains(a))){a.blur();a=null}
   if(!nav||(a&&a!==document.body)||(busy&&!$("game").classList.contains("hide"))) return;
   var L=items(),m=L.filter(function(e){return e.classList.contains("main")})[0];
-  if(G&&(G.phase==="cons"||(G.phase==="solve"&&typed.length<hidden().length))&&!$("game").classList.contains("hide")) m=L.filter(function(e){return e.classList.contains("k")})[0];
+  if(G&&(G.phase==="cons"||G.phase==="express"||(G.phase==="solve"&&typed.length<hidden().length))&&!$("game").classList.contains("hide")) m=L.filter(function(e){return e.classList.contains("k")})[0];
   if(m||L[0])(m||L[0]).focus();
 }
 function move(dx,dy){
@@ -3214,6 +3258,7 @@ function move(dx,dy){
 }
 document.addEventListener("keydown",function(e){
   if(PMODE) return;
+  wakeAudio();
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   var a=document.activeElement,tag=a&&a.tagName,k=e.key,arr={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
   if(k==="Escape"&&document.querySelector(".modal:not(.hide)")) return closeM();
@@ -3230,7 +3275,7 @@ document.addEventListener("keydown",function(e){
   if(k.length===1&&!e.repeat){var l=norm(k);if(/^[A-Z]$/.test(l)){setNav(false);if(a&&a.blur)a.blur();letter(l)}}
 });
 document.addEventListener("keyup",function(e){if(e.key===" "&&!$("game").classList.contains("hide"))e.preventDefault()});
-document.addEventListener("pointerdown",function(){setNav(false)});
+document.addEventListener("pointerdown",function(e){setNav(false);if(e.target!==$("mute")) wakeAudio()});
 
 
 /* ---------- collegamento TV <-> telefoni (MQTT su WebSocket) ---------- */
@@ -3290,7 +3335,7 @@ function pubNow(){
   var o={i:rnd(10,"abcdefghijkmnopqrstuvwxyz"),v:ver=Math.max(ver+1,Date.now()),ack:acks,kick:Object.keys(kicked)},on=function(s){return !$(s).classList.contains("hide")};
   if(on("setup")||!G){o.ph="lobby";o.nb=nTick(load("premi",fresh()));o.k="lobby";o.pl=people.map(function(q){return{n:q.n,p:q.p,t:0,r:0}})}
   else {
-    o.ph=G.phase==="solve"?(G.final?"race":"turn"):G.phase;o.fin=G.final?G.final.n:0;o.vt=G.vote;o.k=key();o.busy=busy||G.phase==="solve";o.msg=G.msg;
+    o.ph=G.phase==="solve"?(G.final?"race":G.exp?"express":"turn"):G.phase;o.fin=G.final?G.final.n:0;o.vt=G.vote;o.k=key();o.busy=busy||G.phase==="solve";o.msg=G.msg;
     o.turn=G.turn;o.pl=G.players.map(function(p){return{n:p.n,p:p.p,t:p.tot,r:p.r,j:p.j,b:canVow(p),w:G.phase==="end"&&money()?bundle(p.won):""}});
     o.eur=money();o.vc=G.vc;o.cash=G.cash||null;o.nb=nTick(G.pool||load("premi",fresh()));o.cat=G.ph.c;o.round=G.round;o.rounds=G.rounds;o.cons=left(false);o.vow=left(true);
     /* la frase non esce mai dalla TV: solo le caselle già scoperte */
@@ -3327,8 +3372,8 @@ function onHost(m){
   if(m.a==="spin") spin();
   else if(m.a==="pass") pass();
   else if(m.a==="next"&&G.phase==="won"&&!G.vote) nextRound();
-  else if(m.a==="letter"&&(G.phase==="turn"||G.phase==="cons")&&ABC.indexOf(m.l)>=0) letter(m.l);
-  else if(m.a==="sol"&&G.phase==="turn"&&typeof m.s==="string"&&/^[A-Z]+$/.test(m.s)&&m.s.length===hidden().length) remoteSolve(m.s.split(""));
+  else if(m.a==="letter"&&(G.phase==="turn"||G.phase==="express"||G.phase==="cons")&&ABC.indexOf(m.l)>=0) letter(m.l);
+  else if(m.a==="sol"&&(G.phase==="turn"||G.phase==="express")&&typeof m.s==="string"&&/^[A-Z]+$/.test(m.s)&&m.s.length===hidden().length) remoteSolve(m.s.split(""));
 }
 function hostNet(){
   var r=load("stanza",null);
@@ -3392,7 +3437,7 @@ function pRender(){
   var s=P.st;if(!s) return;
   $("join").classList.add("hide");$("pad").classList.remove("hide");
   var ix=0;s.pl.forEach(function(x,i){if(x.p===P.id) ix=i});
-  var I=s.pl[ix],T=s.pl[s.turn],mine=s.ph!=="lobby"&&s.ph!=="end"&&s.turn===ix,can=mine&&!s.busy&&!P.pend,sol=P.solving&&mine&&s.ph==="turn",lost=Date.now()-P.got>14000,F=function(n){return s.eur?euro(n):pts(n)};
+  var I=s.pl[ix],T=s.pl[s.turn],mine=s.ph!=="lobby"&&s.ph!=="end"&&s.turn===ix,can=mine&&!s.busy&&!P.pend,ex=s.ph==="express",sol=P.solving&&mine&&(s.ph==="turn"||ex),lost=Date.now()-P.got>14000,F=function(n){return s.eur?euro(n):pts(n)};
   var boss=s.pl.filter(function(x){return x.p})[0].p===P.id,play=!!s.cells&&s.ph!=="end";
   if(mine&&!P.mine&&navigator.vibrate) navigator.vibrate([90,60,90]);P.mine=mine;
   $("phead").style.setProperty("--c",COL[ix]);$("pme").textContent=I.n+(I.j?" · Jolly"+(I.j>1?" ×"+I.j:""):"");
@@ -3419,20 +3464,30 @@ function pRender(){
   vis("pgo",go);$("pgo").disabled=!!P.pend;$("pgo").textContent=s.ph==="lobby"||s.ph==="end"?(s.ph==="end"?"Rivincita a punti":"Si gioca a punti"):s.round+1<s.rounds?"Prossima manche":"Vai alla classifica";
   vis("pgo2",go&&s.ph!=="won");$("pgo2").disabled=!!P.pend||!s.nb;$("pgo2").textContent=(s.ph==="end"?"Rivincita con i premi":"Si gioca con i premi")+" ("+(s.nb||0)+" biglietti)";
   vis("pok",sol);$("pok").disabled=!can||P.typed.length<hid.length;
-  vis("pcons",sol||(mine&&s.ph==="cons"));vis("pvow",sol||(mine&&s.ph==="turn"&&s.vow));
-  $("pconsl").textContent=sol?"":"Scegli una consonante";$("pvowl").textContent=sol?"":s.eur?(I.b?"Oppure compra una vocale ("+euro(s.vc)+")":"Le vocali costano "+euro(s.vc)):I.b?"Oppure compra una vocale (500 punti)":"Le vocali costano 500 punti";
+  vis("pcons",sol||(mine&&(ex||s.ph==="cons")));vis("pvow",sol||(mine&&(ex||s.ph==="turn")&&s.vow));
+  pTime();$("pvowl").textContent=sol?"":s.eur?(I.b?"Oppure compra una vocale ("+euro(s.vc)+")":"Le vocali costano "+euro(s.vc)):I.b?"Oppure compra una vocale (500 punti)":"Le vocali costano 500 punti";
   [].forEach.call(document.querySelectorAll("#phone .k"),function(b){
     var l=b.textContent,v=VOC.indexOf(l)>=0;
     b.disabled=!can||(sol?P.typed.length>=hid.length:v&&!I.b);
   });
-  vis("psol",mine&&s.ph==="turn"&&!sol);vis("ppass",mine&&s.ph==="turn"&&!sol);$("psol").disabled=$("ppass").disabled=!can;
+  vis("psol",mine&&(ex||s.ph==="turn")&&!sol);vis("ppass",mine&&s.ph==="turn"&&!sol);$("psol").disabled=$("ppass").disabled=!can;
   vis("pdel",sol);$("pdel").disabled=!P.typed.length;vis("pback",sol);
   var L=$("plist");L.innerHTML="";vis("plist",s.ph!=="race");
   s.pl.map(function(x,i){return{x:x,c:COL[i],now:i===s.turn&&play}}).sort(function(a,b){return s.ph==="end"?b.x.t-a.x.t:0}).forEach(function(o){
     var li=document.createElement("li");li.style.setProperty("--c",o.c);
     [(o.now?"▶ ":"")+o.x.n,s.ph==="lobby"?"":F(o.x.t)].forEach(function(t){var e=document.createElement("span");e.textContent=t;li.appendChild(e)});if(o.x.w) li.firstChild.textContent+=": "+o.x.w;L.appendChild(li)});
 }
+function pTime(){
+  var s=P.st;if(!s) return;
+  var on=P.mine&&!P.solving&&!s.busy&&(s.ph==="cons"||s.ph==="express");
+  if(!on){P.tk="";if(P.solving) $("pconsl").textContent="";return}
+  if(P.tk!==s.k){P.tk=s.k;P.te=Date.now()+TEMPO_LETTERA*1000;P.rang=false}
+  var l=Math.max(0,Math.ceil((P.te-Date.now())/1000));
+  $("pconsl").textContent=l?"Scegli una consonante · "+l+" secondi":"Tempo scaduto: scegli una lettera!";
+  if(!l&&!P.rang){P.rang=true;if(navigator.vibrate) navigator.vibrate([200,100,200,100,200])}
+}
 function phoneInit(){
+  setInterval(pTime,500);
   document.documentElement.classList.add("phonemode");$("phone").classList.remove("hide");
   if(!P.id){P.id=rnd(12,"abcdefghijkmnopqrstuvwxyz0123456789");store("io",P.id)}
   for(var i=0;i<56;i++) $("pboard").appendChild(document.createElement("div"));
@@ -3488,7 +3543,7 @@ function place(){ /* in verticale la ruota sta accanto ai pulsanti */
   } else { if(w.parentNode!==$("stage")) $("stage").insertBefore(w,$("stage").firstChild); w.style.cssText="";$("game").style.gridTemplateColumns="" }
 }
 buildBoard();muteLabel();
-if(PMODE){fit();phoneInit()} else {fit();hostNet();renderSetup()}
+if(PMODE){fit();phoneInit()} else {fit();hostNet();renderSetup();setInterval(tickTimer,250)}
 window.addEventListener("resize",fit);
 if(document.fonts&&document.fonts.load) Promise.all([document.fonts.load('20px "Bowlby One"')]).then(function(){if(!PMODE) drawWheel()},function(){});
 </script>
